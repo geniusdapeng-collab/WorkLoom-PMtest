@@ -26,7 +26,7 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { verifyAssetFile } from "./release-assets.mjs";
 
-export const NATS_VERSION = "v2.11.4";
+export const NATS_VERSION = "v2.11.17";
 export const NATS_DOWNLOADS = {
   "darwin-arm64": `https://github.com/nats-io/nats-server/releases/download/${NATS_VERSION}/nats-server-${NATS_VERSION}-darwin-arm64.tar.gz`,
   "darwin-amd64": `https://github.com/nats-io/nats-server/releases/download/${NATS_VERSION}/nats-server-${NATS_VERSION}-darwin-amd64.tar.gz`,

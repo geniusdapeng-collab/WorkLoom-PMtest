@@ -16,16 +16,16 @@
     "test": "../../node_modules/.bin/vitest run --testTimeout 30000"
   },
   "dependencies": {
-    "@hono/node-server": "2.1.1",
-    "@trpc/server": "11.19.0",
+    "@hono/node-server": "2.1.11",
+    "@trpc/server": "11.36.2",
     "@workloom/base": "workspace:*",
     "@workloom/db": "workspace:*",
     "@workloom/runtime": "workspace:*",
     "@workloom/shared": "workspace:*",
-    "hono": "4.13.8",
-    "jose": "6.2.12",
+    "hono": "4.13.23",
+    "jose": "6.2.19",
     "zod": "^4.6.5",
-    "@deepseek-ai/dsh": "0.2.1-rc.2"
+    "@deepseek-ai/dsh": "0.2.2-rc.5"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

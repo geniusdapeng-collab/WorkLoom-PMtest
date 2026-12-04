@@ -37,8 +37,8 @@ export function isDirectExecution(entryPath, modulePath = fileURLToPath(import.m
 
 export function readDesktopDatabaseConfig(env = process.env) {
   const mode = requiredEnv(env, "WORKLOOM_PG_BOOTSTRAP_MODE");
-  if (!new Set(["inspect", "prepare", "verify"]).has(mode)) {
-    throw new Error("WORKLOOM_PG_BOOTSTRAP_MODE 必须是 inspect、prepare 或 verify");
+  if (!new Set(["inspect", "prepare", "verify", "upgrade-vector"]).has(mode)) {
+    throw new Error("WORKLOOM_PG_BOOTSTRAP_MODE 必须是 inspect、prepare、verify 或 upgrade-vector");
   }
   let legacyPasswords;
   try {
@@ -242,7 +242,7 @@ async function assertInvalidPasswordRejected({ Client, config, user, database })
 export async function bootstrapDatabase({ Client, env = process.env }) {
   if (typeof Client !== "function") throw new Error("pg Client 不可用");
   const config = readDesktopDatabaseConfig(env);
-  const candidatePasswords = config.mode !== "verify"
+  const candidatePasswords = config.mode === "inspect" || config.mode === "prepare"
     ? [config.adminPassword, ...config.legacyPasswords]
     : [config.adminPassword];
   const adminConnection = await connectOwnedClient({
@@ -293,6 +293,8 @@ export async function bootstrapDatabase({ Client, env = process.env }) {
       await ensureLoginRole(database, "workloom_gateway", config.gatewayPassword);
       await assertScramVerifier(database);
       await database.query("CREATE EXTENSION IF NOT EXISTS vector");
+    } else if (config.mode === "upgrade-vector") {
+      await database.query("ALTER EXTENSION vector UPDATE TO '0.8.7'");
     }
   } finally {
     await database.end().catch(() => undefined);
@@ -316,7 +318,7 @@ export async function bootstrapDatabase({ Client, env = process.env }) {
     await assertInvalidPasswordRejected({ Client, config, user: "workloom_app", database: "workloom" });
     await assertInvalidPasswordRejected({ Client, config, user: "workloom_gateway", database: "workloom" });
   }
-  console.log(config.mode === "prepare" ? "bootstrap-db prepare ok" : "bootstrap-db verify ok");
+  console.log(`bootstrap-db ${config.mode} ok`);
   return identity;
 }
 

@@ -3,18 +3,18 @@
   "productName": "WorkLoom PMtest",
   "workloomPortOffset": 231,
   "workloomStartPath": "/development",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.14.0",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.9.0"
   },
   "dependencies": {
     "@workloom/base": "workspace:*",
     "@workloom/runtime": "workspace:*",
     "@workloom/shared": "workspace:*",
-    "pg": "8.23.0",
+    "pg": "8.23.1",
     "yaml": "2.9.0"
   },
   "scripts": {
@@ -114,14 +114,14 @@
     "@axe-core/playwright": "4.13.0",
     "@playwright/test": "1.63.0",
     "@types/node": "^24.0.0",
-    "concurrently": "^10.0.5",
+    "concurrently": "^10.1.0",
     "electron": "^44.4.3",
     "electron-builder": "^26.15.3",
     "tsx": "^4.23.13",
     "typescript": "^7.0.2",
     "typescript-governance": "npm:typescript@5.9.3",
     "yaml-governance": "npm:yaml@2.9.0",
-    "vitest": "^5.0.1",
+    "vitest": "^5.1.2",
     "yaml": "2.9.0"
   },
   "description": "WorkLoom PMtest · AI 产品经理带领 AI 研发团队，从用户意图到真实产物、验证与交付回执"

@@ -2,7 +2,7 @@
 # 阶段一仅引入 PostgreSQL 17 + pgvector（D3）；Presidio / LiteLLM 等一律停车场（总纲 §7）
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
     container_name: workloom-im-pg
     environment:
       POSTGRES_USER: postgres

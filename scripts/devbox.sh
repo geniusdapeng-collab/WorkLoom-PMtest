@@ -8,7 +8,7 @@ cd /tmp
 
 # 1) Node 24（官方二进制）
 if [ ! -x /tmp/node24/bin/node ]; then
-  curl -sL -o node.tar.xz https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz
+  curl -sL -o node.tar.xz https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-x64.tar.xz
   mkdir -p node24 && tar xJf node.tar.xz -C node24 --strip-components=1
 fi
 export PATH=/tmp/node24/bin:$PATH

@@ -42,9 +42,11 @@ interface Theater {
   floor?: FloorPayload | null;
 }
 interface ChairmanItem {
-  approval_id: string; event_id: string;
-  snapshot: { action?: string; params?: Record<string, unknown>; ceo_rationale?: string; title?: string; summary?: string };
-  payload: { decision: { action: string } };
+  approvalId: string;
+  title: string;
+  details: string;
+  summary: string;
+  rationale?: string;
 }
 interface WelcomeState {
   status: "not_started" | "in_progress" | "paused" | "completed";
@@ -304,7 +306,7 @@ export default function P0() {
     await ensureDemoLogin();
     const [t, q] = await Promise.all([
       trpc.captain.theater.query() as Promise<Theater>,
-      canReadApprovals ? trpc.captain.chairmanQueue.query() as Promise<ChairmanItem[]> : Promise.resolve([]),
+      canReadApprovals ? trpc.captain.chairmanQueue.query() : Promise.resolve([]),
     ]);
     setData({
       ...t,
@@ -312,19 +314,20 @@ export default function P0() {
         ? { ...t.latestBriefing, text: clientChineseText(t.latestBriefing.text, BRIEFING_FALLBACK) }
         : null,
     });
-    setQueue(q.map((item) => ({
-      ...item,
-      snapshot: {
-        ...item.snapshot,
-        title: clientChineseText(
-          item.snapshot.title,
-          actionText(item.snapshot.action ?? item.payload.decision.action),
-        ),
-        ceo_rationale: item.snapshot.ceo_rationale === undefined
+    setQueue(q.map(({ approval_id, snapshot, payload }) => {
+      const decision = payload.decision;
+      const decisionAction = decision && typeof decision === "object" && "action" in decision ? decision.action : undefined;
+      const action = typeof snapshot.action === "string" ? snapshot.action : decisionAction;
+      return {
+        approvalId: approval_id,
+        title: clientChineseText(snapshot.title, typeof action === "string" ? actionText(action) : "待审批事项"),
+        details: payloadText(snapshot.params ?? {}, 80),
+        summary: clientChineseText(snapshot.summary, ""),
+        rationale: snapshot.ceo_rationale === undefined
           ? undefined
-          : clientChineseText(item.snapshot.ceo_rationale, "负责人意见待确认"),
-      },
-    })));
+          : clientChineseText(snapshot.ceo_rationale, "负责人意见待确认"),
+      };
+    }));
     hydrateAliases(t.satellites.map((a) => ({ presetKey: a.presetKey, alias: a.alias })));
   };
   const saveWelcome = async (
@@ -573,19 +576,19 @@ export default function P0() {
             <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-400/5 p-3 shadow-[0_0_40px_rgba(255,190,106,.12)]">
               <div className="text-body tracking-[.2em] text-amber-300">请您决策 · {queue.length} 件</div>
               {queue.slice(0, 2).map((q) => (
-                <div key={q.approval_id} className="rounded-lg border border-amber-300/30 bg-card p-3">
+                <div key={q.approvalId} className="rounded-lg border border-amber-300/30 bg-card p-3">
                   <div className="break-words text-body text-ink2">
-                    <b>{clientChineseText(q.snapshot.title, actionText(q.snapshot.action ?? q.payload.decision.action))}</b>
-                    <span className="ml-2 text-ink3">{payloadText(q.snapshot.params ?? {}, 80)}</span>
+                    <b>{q.title}</b>
+                    <span className="ml-2 text-ink3">{q.details}</span>
                   </div>
-                  {q.snapshot.summary && clientChineseText(q.snapshot.summary, "") && (
-                    <div className="mt-0.5 break-words text-body text-ink3">{clientChineseText(q.snapshot.summary, "")}</div>
+                  {q.summary && (
+                    <div className="mt-0.5 break-words text-body text-ink3">{q.summary}</div>
                   )}
-                  {q.snapshot.ceo_rationale && <div className="mt-1 break-words text-body text-holo">公司负责人意见：{clientChineseText(q.snapshot.ceo_rationale, "负责人意见待确认")}</div>}
+                  {q.rationale && <div className="mt-1 break-words text-body text-holo">公司负责人意见：{q.rationale}</div>}
                   {canApprove ? (
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <button onClick={() => void decide(q.approval_id, "approve")} className="inline-flex items-center gap-1 rounded border border-go/50 px-3 py-1 text-body text-go"><Icon name="check" size={14} />批准</button>
-                      <button onClick={() => void decide(q.approval_id, "reject")} className="inline-flex items-center gap-1 rounded border border-warn/50 px-3 py-1 text-body text-warn"><Icon name="error" size={14} />驳回</button>
+                      <button onClick={() => void decide(q.approvalId, "approve")} className="inline-flex items-center gap-1 rounded border border-go/50 px-3 py-1 text-body text-go"><Icon name="check" size={14} />批准</button>
+                      <button onClick={() => void decide(q.approvalId, "reject")} className="inline-flex items-center gap-1 rounded border border-warn/50 px-3 py-1 text-body text-warn"><Icon name="error" size={14} />驳回</button>
                     </div>
                   ) : (
                     <div className="mt-2 text-body text-ink3">只读体验中 · 正式开通后即可拍板</div>

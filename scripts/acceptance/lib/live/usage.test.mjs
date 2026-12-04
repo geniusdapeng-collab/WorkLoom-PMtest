@@ -1,4 +1,4 @@
-/** DSH v0.2.1-rc.2 durable lifecycles; no credentials or provider I/O. */
+/** DSH v0.2.2-rc.5 durable lifecycles; no credentials or provider I/O. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { foldDshUsage, normalizeDshUsage, normalizeOpenAiUsage } from "./usage.mjs";
@@ -24,6 +24,24 @@ test("usage: a complete terminal turn accounts for actual attempts and model rou
   const actual = foldDshUsage(turn());
   assert.equal(actual.complete, true, actual.reason); assert.equal(actual.completed, true); assert.equal(actual.totalTokens, 20); assert.equal(actual.calls, 1);
   assert.deepEqual(actual.routes, [{ provider: "synthetic-provider", model: "synthetic-model" }]);
+});
+
+test("usage: pinned profile metadata carries no model charge and auxiliary model events still block", () => {
+  const metadata = [
+    ev("permission/preset", { preset: "restricted" }, 0),
+    ev("sandbox/mode", { mode: "workspace-write" }, 1),
+    ev("approval/policy", { policy: "ask" }, 2),
+    ev("agent/inbox/spliced", { start: 0, inserted: [] }, 3),
+    ev("session/title", { title: "fixture" }, 4),
+  ];
+  const events = [...metadata, ...turn().map((event) => ({ ...event, seq: event.seq + metadata.length }))];
+  const actual = foldDshUsage(events);
+  assert.equal(actual.complete, true, actual.reason);
+  assert.equal(actual.totalTokens, 20);
+  assert.equal(actual.calls, 1);
+
+  events[4] = ev("session/title-llm-request", { route: "unmetered" }, 4);
+  assert.equal(foldDshUsage(events).complete, false);
 });
 
 test("usage: every failed attempt and retry is accounted before its successful final message", () => {

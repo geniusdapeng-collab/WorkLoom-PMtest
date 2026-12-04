@@ -3,18 +3,18 @@
 | 项 | 值 |
 |---|---|
 | 包 | `@deepseek-ai/dsh`（CLI 聚合包；运行时依赖 `@deepseek-ai/dsh-*` / `cordis-plugin-*` 全家桶） |
-| 锁定版本 | `0.2.1-rc.2`（npm 发布时间 2026-10-17T08:36:31.655Z；rc.6→rc.8→0.1.1-rc.1→0.1.2-rc.1→0.1.5-rc.2→0.1.6-alpha.2→0.2.0-rc.2→0.2.1-rc.2 七次升级） |
-| 来源 | `https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.2.1-rc.2.tgz`（官方 npm registry） |
-| integrity（入库时实测） | `sha512-tvY+yhfKRifthbqPe/OK0AYxM5ZkvqfYq/jMYgJcEUxiRRL1Vwra3Ti5TB6AXgSWQdiPHYh/Vp6SJa9yHwMNuw==`（与 registry 元数据逐字符一致 ✅；sha1 `a502d1551aabc881020e3cb7961c38901565731a` 同步核对） |
+| 锁定版本 | `0.2.2-rc.5`（官方 npm `latest` / `next` 渠道） |
+| 来源 | `https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.2.2-rc.5.tgz`（官方 npm registry） |
+| integrity（入库时实测） | `sha512-cNbp12tLYLUTXaVli7zwwMjzmmEVCD1PRldg4oKtXM4+lFYckcaliMS2PU/FoThB4iAN/fKOSID0nrtRZU4Gjw==`，SHA-1 `b540ae0577939a34c43fdc6bf44f034b2de040e5` |
 | License | MIT |
 | 上游仓库 | `github.com/deepseek-ai/deepseek-harness`（`apps/cli` 目录） |
-| 入库日期 | 2026-08-16（rc.6）；2026-08-20 升级 rc.8；2026-08-21 升级 0.1.1-rc.1；2026-09-05 升级 0.1.2-rc.1；2026-09-19 升级 0.1.5-rc.2；2026-09-20 升级 0.1.6-alpha.2；2026-09-30 升级 0.2.0-rc.2；**2026-10-29 升级 0.2.1-rc.2（本轮；npm `latest` 指向，适配 V4.1-Flash-1017）** |
+| 入库日期 | 2026-12-04，历史版本见下方记录 |
 | 入库方式 | npm tarball 解压至本目录（`--strip-components=1`），未做任何源码修改 |
 
 ## 纪律
 
-- 本目录**只读**：任何修改必须先复制出去再改，保持与上游 0.2.1-rc.2 字节一致，可审计。
-- 运行时依赖解析仍走 pnpm（`pnpm add @deepseek-ai/dsh@0.2.1-rc.2` 于使用方包）；本目录是**审计基线 + 文档事实源**，升级前对照 diff。
+- 本目录**只读**：任何修改必须先复制出去再改，保持与上游 0.2.2-rc.5 字节一致，可审计。
+- 运行时依赖解析仍走 pnpm（`pnpm add @deepseek-ai/dsh@0.2.2-rc.5` 于使用方包）；本目录是**审计基线 + 文档事实源**，升级前对照 diff。
 - **升级触发条件（2026-08-20 项目所有者新决策，取代原「稳定 1.x 才升级」旧口径）**：官方仓库任何新版本（**包括 rc/beta/alpha 预发布**）即触发升级，不得等待稳定版、不得以任何理由跳过；升级前跑契约测试/门禁全绿。
 - **0.1.2-rc.1 变更面（0.1.1-rc.1→0.1.2-rc.1 实测 diff）**：
   - **新增嵌入式 profile 形态**：`sdk` / `sdk-minimal`（JSON-RPC stdio 为 SDK client 服务）、`acp`（Agent Client Protocol stdio）——dsh 可作为 agent 服务嵌入外部客户端（编辑器等）；
@@ -91,6 +91,12 @@
 - E6 dsh-gate 全绿：用例一全链（headless → 工具调用 → 围栏瀑布 deny 优先 → 事件落账，哈希链 **24 条**逐条重算通过）；用例二 H-5（kill -9 崩溃现场 → 链完整 **18 条** + 会话事件重放零重复）。
 - 门禁可运行性修复（随本轮一并落地）：`scripts/dsh-gate.sh` 的 Mock LLM/围栏规则源端口改为可由 `DSH_GATE_MOCK_PORT` 覆盖（默认仍 8799）；`settings.yaml` 与 `profile.cordis.patch.yml` 改用 `__MOCK_PORT__` 占位。原因：本机 8799 被常驻进程 `~/.codex/deepseek-proxy/proxy.py` 占用，固定端口会让门禁在并行会话环境下不可运行。
 - 未执行项（如实登记）：本仓 `pnpm test` / `pnpm runtime:deps:verify` 未在本轮重跑——改动面为 vendor 基线与 dsh-gate pin，未触及 `packages/**`、`apps/**` 生产代码；该组件的指定回归即 E6+H-5（`oss-components.json#gate=runtime-gate`），已全绿。
+
+## 0.2.2-rc.5 变更面（2026-12-04）
+
+- Desktop profile 从 `@deepseek-ai/dsh-official-bundles` 读取官方模板，仍由 WorkLoom 启动独立的回环会话。
+- 原生工具执行器在上游成为独立组件。WorkLoom PM 继续只注册三个文件工具，保持原会话目录、执行边界和用量回执。
+- 同轮评估了 `0.2.3-alpha.3`，原有 Desktop 和 headless 契约启动失败，候选转入官方默认发布渠道。
 
 ## 参考文档（上游 repo `docs/`，2026-08-16 核验）
 
