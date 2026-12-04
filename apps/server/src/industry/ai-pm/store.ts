@@ -86,6 +86,27 @@ export interface FailureMetering {
   receipt?: Record<string, unknown>;
 }
 
+export interface PmFailure {
+  status: "failed" | "blocked" | "paused";
+  code: string;
+  message: string;
+  impacts: RuleImpact[];
+  metering?: FailureMetering;
+  verificationResults?: unknown;
+}
+
+export interface PmTaskFailure extends PmFailure {
+  taskId: string;
+}
+
+export interface PmTaskCompletion {
+  taskId: string;
+  result: EmployeeExecutionResult;
+  artifacts: PmArtifact[];
+  impacts: RuleImpact[];
+  declaredCapability: string;
+}
+
 function physicalAttempts(rows: Row[], attempt: number): Map<string, CompletionDispatchReceipt> {
   const result = new Map<string, CompletionDispatchReceipt>();
   for (const row of rows) {
@@ -176,7 +197,8 @@ export interface PmStore {
   recordModelAttempt(scope: PmScope, id: string, owner: string, taskId: string | undefined,
     receipt: import("@workloom/base/model-router").CompletionDispatchReceipt): Promise<void>;
   completeTask(scope: PmScope, id: string, taskId: string, owner: string, result: EmployeeExecutionResult, artifacts: PmArtifact[], impacts: RuleImpact[], declaredCapability: string): Promise<void>;
-  failRun(scope: PmScope, id: string, owner: string, status: "failed" | "blocked" | "paused", code: string, message: string, taskId?: string, impacts?: RuleImpact[], metering?: FailureMetering, verificationResults?: unknown): Promise<boolean>;
+  completeTasks(scope: PmScope, id: string, owner: string, tasks: PmTaskCompletion[]): Promise<void>;
+  failRun(scope: PmScope, id: string, owner: string, status: "failed" | "blocked" | "paused", code: string, message: string, taskId?: string, impacts?: RuleImpact[], metering?: FailureMetering, verificationResults?: unknown, otherFailures?: readonly PmTaskFailure[]): Promise<boolean>;
   finishRun(scope: PmScope, id: string, owner: string, checkResults: unknown): Promise<void>;
   cancel(scope: PmScope, id: string, actor: string): Promise<PmRunDetail>;
   recoverExpired(scope: PmScope): Promise<number>;
@@ -236,16 +258,16 @@ export class PgPmStore implements PmStore {
   }
 
   private async unsettledAccountingOn(client: PoolClient, scope: PmScope, id: string,
-    incoming?: { taskId: string | undefined; metering: FailureMetering }): Promise<boolean> {
+    incoming?: ReadonlyMap<string | undefined, FailureMetering>): Promise<boolean> {
     const run = await client.query<{ planning_receipts: Row[]; planning_attempt: number; planning_metered_attempt: number }>(
       "SELECT planning_receipts,planning_attempt,planning_metered_attempt FROM pm_runs WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3", [id, scope.tenantId, scope.workspaceId]);
     const tasks = await client.query<{ id: string; attempt_receipts: Row[]; attempt: number; metered_attempt: number }>(
       "SELECT id,attempt_receipts,attempt,metered_attempt FROM pm_tasks WHERE run_id=$1 AND tenant_id=$2 AND workspace_id=$3", [id, scope.tenantId, scope.workspaceId]);
     const row = run.rows[0]!;
     return hasUnsettledAccounting(row.planning_receipts, row.planning_attempt, row.planning_metered_attempt,
-      incoming?.taskId === undefined ? incoming?.metering : undefined)
+      incoming?.get(undefined))
       || tasks.rows.some((task) => hasUnsettledAccounting(task.attempt_receipts, task.attempt, task.metered_attempt,
-        incoming?.taskId === task.id ? incoming.metering : undefined));
+        incoming?.get(task.id)));
   }
 
   async create(scope: PmScope, input: PmCreateInput, actor: string, modelId: string, policyVersion: string) {
@@ -538,39 +560,48 @@ export class PgPmStore implements PmStore {
     });
   }
 
-  completeTask(scope: PmScope, id: string, taskId: string, owner: string, result: EmployeeExecutionResult, artifacts: PmArtifact[], impacts: RuleImpact[], declaredCapability: string): Promise<void> {
-    assertNoSecrets({ result, artifacts, declaredCapability });
+  completeTask(scope: PmScope, id: string, ownerTask: string, owner: string, result: EmployeeExecutionResult, artifacts: PmArtifact[], impacts: RuleImpact[], declaredCapability: string): Promise<void> {
+    return this.completeTasks(scope, id, owner, [{ taskId: ownerTask, result, artifacts, impacts, declaredCapability }]);
+  }
+
+  completeTasks(scope: PmScope, id: string, owner: string, completions: PmTaskCompletion[]): Promise<void> {
+    assertNoSecrets(completions);
     return this.tx(scope, async (client) => {
       await this.lockOwned(client, scope, id, owner);
-      const task = await client.query<{ preset_key: string; attempt: number; metered_attempt: number }>(
-        "SELECT preset_key,attempt,metered_attempt FROM pm_tasks WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4 AND lease_owner=$5 AND status='running' FOR UPDATE", [id, taskId, scope.tenantId, scope.workspaceId, owner]);
-      if (!task.rows[0] || artifacts.length === 0) throw new PmError("TASK_LEASE_LOST", "员工任务状态已变化或缺少真实产物回执", 409);
-      for (const artifact of artifacts) {
-        if (artifact.runId !== id || artifact.taskId !== taskId) throw new PmError("ARTIFACT_SCOPE_MISMATCH", "产物归属与员工任务不一致");
-        await client.query(
-          `INSERT INTO pm_artifacts(id,run_id,task_id,tenant_id,workspace_id,path,sha256,size_bytes,media_type,verified_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [artifact.id, id, taskId, scope.tenantId, scope.workspaceId, artifact.path, artifact.sha256, artifact.sizeBytes, artifact.mediaType, artifact.verifiedAt]);
-      }
-      await client.query(
-        `UPDATE pm_tasks SET status='completed',lease_owner=NULL,summary=$5,
-          usage=jsonb_build_object('promptTokens',COALESCE((usage->>'promptTokens')::bigint,0)+($6::jsonb->>'promptTokens')::bigint,
-            'completionTokens',COALESCE((usage->>'completionTokens')::bigint,0)+($6::jsonb->>'completionTokens')::bigint),
-          model_id=$7,response_id=$8,metered_attempt=attempt,
-          fence_impacts=$9::jsonb,adapter_receipt=$10::jsonb,attempt_receipts=attempt_receipts||jsonb_build_array($11::jsonb),finished_at=now(),error=NULL,error_code=NULL
-         WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4`,
-        [id, taskId, scope.tenantId, scope.workspaceId, result.summary, JSON.stringify(result.usage), result.modelId, result.responseId ?? null, JSON.stringify(impacts), JSON.stringify(result.receipt ?? null),
-          JSON.stringify({ attempt: task.rows[0].attempt, usage: result.usage, modelId: result.modelId, responseId: result.responseId ?? null, final: true, receipt: result.receipt ?? null })]);
-      const committed = await client.query(
-        `UPDATE pm_runs SET prompt_tokens=prompt_tokens+$4,completion_tokens=completion_tokens+$5,updated_at=now()
-         WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3 AND lease_expires_at>clock_timestamp()`,
-        [id, scope.tenantId, scope.workspaceId, result.usage.promptTokens, result.usage.completionTokens]);
-      if (committed.rowCount !== 1) throw new PmError("RUN_LEASE_LOST", "核验产物提交期间租约已失效", 409);
-      await this.journal(client, scope, id, "pm.sandbox.artifact.write", {
-        taskId, employee: task.rows[0].preset_key, declaredCapability, executionKind: "sandbox-artifact-generation",
-        artifacts, usage: result.usage, responseId: result.responseId ?? null, adapterReceipt: result.receipt ?? null,
-      }, { rule_impact: impacts, receipt: { synced: true, mode: "real", snapshot_uri: `workloom-pm://runs/${id}/tasks/${taskId}`, verified_at: new Date().toISOString() },
-        model_trace: { model_id: result.modelId, prompt_tokens: result.usage.promptTokens, completion_tokens: result.usage.completionTokens } });
+      for (const completion of completions) await this.completeTaskOn(client, scope, id, owner, completion);
     });
+  }
+
+  private async completeTaskOn(client: PoolClient, scope: PmScope, id: string, owner: string, completion: PmTaskCompletion): Promise<void> {
+    const { taskId, result, artifacts, impacts, declaredCapability } = completion;
+    const task = await client.query<{ preset_key: string; attempt: number; metered_attempt: number }>(
+      "SELECT preset_key,attempt,metered_attempt FROM pm_tasks WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4 AND lease_owner=$5 AND status='running' FOR UPDATE", [id, taskId, scope.tenantId, scope.workspaceId, owner]);
+    if (!task.rows[0] || artifacts.length === 0) throw new PmError("TASK_LEASE_LOST", "员工任务状态已变化或缺少真实产物回执", 409);
+    for (const artifact of artifacts) {
+      if (artifact.runId !== id || artifact.taskId !== taskId) throw new PmError("ARTIFACT_SCOPE_MISMATCH", "产物归属与员工任务不一致");
+      await client.query(
+        `INSERT INTO pm_artifacts(id,run_id,task_id,tenant_id,workspace_id,path,sha256,size_bytes,media_type,verified_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [artifact.id, id, taskId, scope.tenantId, scope.workspaceId, artifact.path, artifact.sha256, artifact.sizeBytes, artifact.mediaType, artifact.verifiedAt]);
+    }
+    await client.query(
+      `UPDATE pm_tasks SET status='completed',lease_owner=NULL,summary=$5,
+        usage=jsonb_build_object('promptTokens',COALESCE((usage->>'promptTokens')::bigint,0)+($6::jsonb->>'promptTokens')::bigint,
+          'completionTokens',COALESCE((usage->>'completionTokens')::bigint,0)+($6::jsonb->>'completionTokens')::bigint),
+        model_id=$7,response_id=$8,metered_attempt=attempt,
+        fence_impacts=$9::jsonb,adapter_receipt=$10::jsonb,attempt_receipts=attempt_receipts||jsonb_build_array($11::jsonb),finished_at=now(),error=NULL,error_code=NULL
+       WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4`,
+      [id, taskId, scope.tenantId, scope.workspaceId, result.summary, JSON.stringify(result.usage), result.modelId, result.responseId ?? null, JSON.stringify(impacts), JSON.stringify(result.receipt ?? null),
+        JSON.stringify({ attempt: task.rows[0].attempt, usage: result.usage, modelId: result.modelId, responseId: result.responseId ?? null, final: true, receipt: result.receipt ?? null })]);
+    const committed = await client.query(
+      `UPDATE pm_runs SET prompt_tokens=prompt_tokens+$4,completion_tokens=completion_tokens+$5,updated_at=now()
+       WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3 AND lease_expires_at>clock_timestamp()`,
+      [id, scope.tenantId, scope.workspaceId, result.usage.promptTokens, result.usage.completionTokens]);
+    if (committed.rowCount !== 1) throw new PmError("RUN_LEASE_LOST", "核验产物提交期间租约已失效", 409);
+    await this.journal(client, scope, id, "pm.sandbox.artifact.write", {
+      taskId, employee: task.rows[0].preset_key, declaredCapability, executionKind: "sandbox-artifact-generation",
+      artifacts, usage: result.usage, responseId: result.responseId ?? null, adapterReceipt: result.receipt ?? null,
+    }, { rule_impact: impacts, receipt: { synced: true, mode: "real", snapshot_uri: `workloom-pm://runs/${id}/tasks/${taskId}`, verified_at: new Date().toISOString() },
+      model_trace: { model_id: result.modelId, prompt_tokens: result.usage.promptTokens, completion_tokens: result.usage.completionTokens } });
   }
 
   private async settleRecovered(client: PoolClient, scope: PmScope, id: string, taskId: string | undefined,
@@ -665,68 +696,88 @@ export class PgPmStore implements PmStore {
     return true;
   }
 
-  failRun(scope: PmScope, id: string, owner: string, status: "failed" | "blocked" | "paused", code: string, message: string, taskId?: string, impacts: RuleImpact[] = [], metering?: FailureMetering, verificationResults?: unknown): Promise<boolean> {
-    assertNoSecrets(message);
-    if (verificationResults !== undefined) assertNoSecrets(verificationResults);
+  private async retainFailureMetering(client: PoolClient, scope: PmScope, id: string, taskId: string | undefined,
+    metering: FailureMetering | undefined, planning: { metered: number; attempt: number }): Promise<boolean> {
+    let addMetering = metering !== undefined;
+    if (taskId) {
+      const task = await client.query<{ status: string; attempt: number; metered_attempt: number }>(
+        "SELECT status,attempt,metered_attempt FROM pm_tasks WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4 FOR UPDATE", [id, taskId, scope.tenantId, scope.workspaceId]);
+      if (!task.rows[0] || task.rows[0].status === "completed" || task.rows[0].metered_attempt >= task.rows[0].attempt) addMetering = false;
+    } else if (planning.metered >= planning.attempt) addMetering = false;
+    if (addMetering && metering) {
+      assertNoSecrets(metering);
+      if (metering.usage) await client.query(
+        `UPDATE pm_runs SET prompt_tokens=prompt_tokens+$4,completion_tokens=completion_tokens+$5
+         WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3`, [id, scope.tenantId, scope.workspaceId, metering.usage.promptTokens, metering.usage.completionTokens]);
+      if (taskId) await client.query(
+        `UPDATE pm_tasks SET usage=CASE WHEN $5::jsonb IS NULL THEN usage ELSE jsonb_build_object('promptTokens',COALESCE((usage->>'promptTokens')::bigint,0)+($5::jsonb->>'promptTokens')::bigint,
+          'completionTokens',COALESCE((usage->>'completionTokens')::bigint,0)+($5::jsonb->>'completionTokens')::bigint) END,
+          model_id=$6,response_id=$7,adapter_receipt=$8::jsonb,metered_attempt=attempt,
+          attempt_receipts=attempt_receipts||jsonb_build_array(jsonb_build_object('attempt',attempt,'usage',$5::jsonb,'modelId',$6::text,'receipt',$8::jsonb,'final',false))
+         WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4`,
+        [id, taskId, scope.tenantId, scope.workspaceId, metering.usage ? JSON.stringify(metering.usage) : null, metering.modelId, metering.responseId ?? null, JSON.stringify(metering.receipt ?? { final: false })]);
+      else await client.query(
+        `UPDATE pm_runs SET planning_receipt=$4::jsonb,planning_metered_attempt=planning_attempt,
+          planning_receipts=planning_receipts||jsonb_build_array($4::jsonb) WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3`,
+        [id, scope.tenantId, scope.workspaceId, JSON.stringify({ ...metering, final: false })]);
+    }
+    return addMetering;
+  }
+
+  failRun(scope: PmScope, id: string, owner: string, status: "failed" | "blocked" | "paused", code: string, message: string,
+    taskId?: string, impacts: RuleImpact[] = [], metering?: FailureMetering, verificationResults?: unknown,
+    otherFailures: readonly PmTaskFailure[] = []): Promise<boolean> {
+    const failures = [{ taskId, status, code, message, impacts, metering, verificationResults }, ...otherFailures];
+    assertNoSecrets(failures);
     return this.tx(scope, async (client) => {
-      const previous = await client.query<{ status: string; plan_version: number; planning_attempt: number; planning_metered_attempt: number }>(
-        `SELECT status,plan_version,planning_attempt,planning_metered_attempt FROM pm_runs WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3
+      const locked = await client.query<{ status: string; planning_attempt: number; planning_metered_attempt: number }>(
+        `SELECT status,planning_attempt,planning_metered_attempt FROM pm_runs WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3
           AND lease_owner=$4 AND (status IN ('planning','running','cancelled') OR
             (status='blocked' AND error_code='MODEL_USAGE_RECONCILIATION_REQUIRED' AND lease_expires_at IS NULL)) FOR UPDATE`, [id, scope.tenantId, scope.workspaceId, owner]);
-      if (!previous.rowCount) return false;
-      if (previous.rows[0]!.status === "blocked") return this.settleRecovered(client, scope, id, taskId, metering);
-      if (previous.rows[0]!.status === "cancelled") {
+      const previous = locked.rows[0];
+      if (!previous) return false;
+      const planning = { attempt: previous.planning_attempt, metered: previous.planning_metered_attempt };
+      const cancelled = previous.status === "cancelled";
+      const leaseActive = !cancelled && previous.status !== "blocked" && await hasActivePmRunLease(client, scope, id, owner);
+      const incoming = new Map(failures.flatMap((failure) => failure.metering ? [[failure.taskId, failure.metering] as const] : []));
+      const unresolved = failures.some((failure) => failure.code === "MODEL_USAGE_RECONCILIATION_REQUIRED")
+        || await this.unsettledAccountingOn(client, scope, id, leaseActive ? incoming : undefined);
+      if (previous.status === "blocked" || cancelled || !leaseActive || unresolved) {
         const detail = await this.detailOn(client, scope, id);
-        const receipts = taskId ? detail.tasks.find((task) => task.id === taskId)?.attemptReceipts ?? [] : detail.run.planningReceipts;
-        if (receipts.some((row) => row.kind === "model-attempt")) return this.settleRecovered(client, scope, id, taskId, metering, true);
-      } else {
-        const leaseActive = await hasActivePmRunLease(client, scope, id, owner);
-        const incoming = leaseActive && metering ? { taskId, metering } : undefined;
-        const unresolved = code === "MODEL_USAGE_RECONCILIATION_REQUIRED" || await this.unsettledAccountingOn(client, scope, id, incoming);
-        if (!leaseActive || unresolved) {
-          // Older injected execution backends can report known partial usage
-          // without a physical request ledger. Retain that usage only under a
-          // currently valid lease, with the same blocked business outcome.
-          const detail = leaseActive && metering ? await this.detailOn(client, scope, id) : undefined;
-          const targetReceipts = taskId ? detail?.tasks.find((task) => task.id === taskId)?.attemptReceipts : detail?.run.planningReceipts;
-          if (!targetReceipts || targetReceipts.some((row) => row.kind === "model-attempt")) {
-            await this.pauseRecoveredOn(client, scope, id, unresolved);
-            if (unresolved && metering) await this.settleRecovered(client, scope, id, taskId, metering);
-            return true;
+        const hasPhysicalAttempt = (failure: { taskId?: string }) => failure.taskId
+          ? detail.tasks.find((task) => task.id === failure.taskId)?.attemptReceipts.some((row) => row.kind === "model-attempt")
+          : detail.run.planningReceipts.some((row) => row.kind === "model-attempt");
+        if (previous.status === "blocked" || (cancelled && failures.some(hasPhysicalAttempt)) || (!cancelled && !leaseActive)
+          || (unresolved && !cancelled && (!metering || failures.some(hasPhysicalAttempt)))) {
+          if (leaseActive) {
+            // Preserve known fixture/adapter usage with no physical request ledger while the lease is valid.
+            for (const failure of failures.filter((item) => !hasPhysicalAttempt(item))) {
+              await this.retainFailureMetering(client, scope, id, failure.taskId, failure.metering, planning);
+            }
           }
+          if (!cancelled && previous.status !== "blocked") await this.pauseRecoveredOn(client, scope, id, unresolved);
+          let retained = false;
+          for (const failure of failures.filter(hasPhysicalAttempt)) {
+            retained = await this.settleRecovered(client, scope, id, failure.taskId, failure.metering, cancelled) || retained;
+          }
+          return retained || (!cancelled && previous.status !== "blocked");
+        }
+        if (!cancelled && unresolved) {
           status = "blocked";
           code = "MODEL_USAGE_RECONCILIATION_REQUIRED";
         }
       }
-      let addMetering = metering !== undefined;
-      if (taskId) {
-        const task = await client.query<{ status: string; attempt: number; metered_attempt: number }>(
-          "SELECT status,attempt,metered_attempt FROM pm_tasks WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4 FOR UPDATE", [id, taskId, scope.tenantId, scope.workspaceId]);
-        if (!task.rows[0] || task.rows[0].status === "completed" || task.rows[0].metered_attempt >= task.rows[0].attempt) addMetering = false;
-      } else if (previous.rows[0]!.planning_metered_attempt >= previous.rows[0]!.planning_attempt) addMetering = false;
-      if (addMetering && metering) {
-        assertNoSecrets(metering);
-        if (metering.usage) await client.query(
-          `UPDATE pm_runs SET prompt_tokens=prompt_tokens+$4,completion_tokens=completion_tokens+$5
-           WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3`, [id, scope.tenantId, scope.workspaceId, metering.usage.promptTokens, metering.usage.completionTokens]);
-        if (taskId) await client.query(
-          `UPDATE pm_tasks SET usage=CASE WHEN $5::jsonb IS NULL THEN usage ELSE jsonb_build_object('promptTokens',COALESCE((usage->>'promptTokens')::bigint,0)+($5::jsonb->>'promptTokens')::bigint,
-            'completionTokens',COALESCE((usage->>'completionTokens')::bigint,0)+($5::jsonb->>'completionTokens')::bigint) END,
-            model_id=$6,response_id=$7,adapter_receipt=$8::jsonb,metered_attempt=attempt,
-            attempt_receipts=attempt_receipts||jsonb_build_array(jsonb_build_object('attempt',attempt,'usage',$5::jsonb,'modelId',$6::text,'receipt',$8::jsonb,'final',false))
-           WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4`,
-          [id, taskId, scope.tenantId, scope.workspaceId, metering.usage ? JSON.stringify(metering.usage) : null, metering.modelId, metering.responseId ?? null, JSON.stringify(metering.receipt ?? { final: false })]);
-        else await client.query(
-          `UPDATE pm_runs SET planning_receipt=$4::jsonb,planning_metered_attempt=planning_attempt,
-            planning_receipts=planning_receipts||jsonb_build_array($4::jsonb) WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3`,
-          [id, scope.tenantId, scope.workspaceId, JSON.stringify({ ...metering, final: false })]);
+      const meteredFailures = new Set<string | undefined>();
+      for (const failure of failures) {
+        if (await this.retainFailureMetering(client, scope, id, failure.taskId, failure.metering, planning)) meteredFailures.add(failure.taskId);
       }
-      if (previous.rows[0]!.status === "cancelled") {
-        // Cancellation is a terminal business decision. A late billable response may add its
-        // actual usage receipt, but must never revive the run or publish its generated files.
+      const addMetering = meteredFailures.has(taskId);
+      if (cancelled) {
+        // A late response can account for actual usage without reviving the run.
         await client.query("UPDATE pm_runs SET lease_owner=NULL,lease_expires_at=NULL,updated_at=now() WHERE id=$1 AND tenant_id=$2 AND workspace_id=$3", [id, scope.tenantId, scope.workspaceId]);
         await this.journal(client, scope, id, "pm.run.cancelled_metering", {
           taskId: taskId ?? null, knownFailureMetering: addMetering ? metering ?? null : null,
+          ...(otherFailures.length ? { siblingTasks: otherFailures.map((item) => item.taskId) } : {}),
           budgetAuthority: "parent-physical-request-ledger", retainedTerminalStatus: "cancelled",
         }, { rule_impact: [], ...(addMetering && metering?.usage ? { model_trace: { model_id: metering.modelId,
           prompt_tokens: metering.usage.promptTokens, completion_tokens: metering.usage.completionTokens } } : {}) });
@@ -740,10 +791,15 @@ export class PgPmStore implements PmStore {
         [id, scope.tenantId, scope.workspaceId, owner, status, code, message.slice(0, 1000),
           verificationResults === undefined ? null : JSON.stringify({ checks: verificationResults, verifiedAt: new Date().toISOString() })]);
       if (!updated.rowCount) return false;
-      if (taskId) await client.query(
-        `UPDATE pm_tasks SET status=$5,error_code=$6,error=$7,fence_impacts=$8::jsonb,lease_owner=NULL,finished_at=now()
-         WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4 AND status<>'completed'`,
-        [id, taskId, scope.tenantId, scope.workspaceId, status, code, message.slice(0, 1000), JSON.stringify(impacts)]);
+      for (const failure of failures) {
+        if (!failure.taskId) continue;
+        const primary = failure.taskId === taskId;
+        await client.query(
+          `UPDATE pm_tasks SET status=$5,error_code=$6,error=$7,fence_impacts=$8::jsonb,lease_owner=NULL,finished_at=now()
+           WHERE run_id=$1 AND id=$2 AND tenant_id=$3 AND workspace_id=$4 AND status<>'completed'`,
+          [id, failure.taskId, scope.tenantId, scope.workspaceId, primary ? status : failure.status,
+            primary ? code : failure.code, failure.message.slice(0, 1000), JSON.stringify(failure.impacts)]);
+      }
       await client.query(
         `UPDATE pm_tasks SET status=$4,error_code='RUN_STOPPED',error='父运行已停止，下游及未执行任务未产生回执',lease_owner=NULL
          WHERE run_id=$1 AND tenant_id=$2 AND workspace_id=$3 AND status IN ('pending','running')`, [id, scope.tenantId, scope.workspaceId, status === "paused" ? "paused" : "blocked"]);
@@ -751,6 +807,8 @@ export class PgPmStore implements PmStore {
         code, message: message.slice(0, 1000), taskId: taskId ?? null,
         verificationResults: verificationResults ?? null,
         knownFailureMetering: addMetering ? metering ?? null : null, budgetAuthority: "parent-physical-request-ledger",
+        ...(otherFailures.length ? { siblingFailures: otherFailures.map((item) => ({ taskId: item.taskId, code: item.code,
+          knownFailureMetering: meteredFailures.has(item.taskId) ? item.metering ?? null : null })) } : {}),
       }, { rule_impact: impacts, ...(addMetering && metering?.usage ? { model_trace: { model_id: metering.modelId,
         prompt_tokens: metering.usage.promptTokens, completion_tokens: metering.usage.completionTokens } } : {}) });
       return true;

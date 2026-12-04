@@ -91,7 +91,7 @@ flowchart TD
 - **The model and Harness** perform the work. Ordinary roles use real DeepSeek responses to create structured file content. Development-orchestrator nodes use restricted dsh execution. Harness owns the model/tool loop; the PM layer owns employees, dependencies, budgets, and delivery state.
 - **Completion** requires real artifacts, hashes, checks, and receipts. Missing usage, timeouts, cancellation, artifact drift, and failed checks must not become successful deliveries. Resume rechecks artifacts rather than trusting an old status alone.
 
-Tasks progress in dependency order. Multiple participating employees do not imply simultaneous execution. See [PM-DELIVERY.md](docs/PM-DELIVERY.md) for execution, recovery, tool restrictions, and persistence details.
+Tasks progress in dependency order, with at most two ready tasks executing at once. When implementation and tests have separate owners, they pass sandbox verification together before either artifact is published. See [PM-DELIVERY.md](docs/PM-DELIVERY.md) for execution, recovery, tool restrictions, and persistence details.
 
 ## The actual workforce: 14 roles and 20 skills
 

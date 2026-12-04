@@ -14,6 +14,8 @@ const UNSUPPORTED_CODE = /\.(?:ts|tsx|jsx|py|sh|bash|zsh|rb|go|rs|java|c|cpp|cs|
 const TEST = /(?:^|\/)\w[\w.-]*\.test\.(?:mjs|cjs|js)$/i;
 const MAX_OUTPUT = 64 * 1024;
 
+export function isPmTestPath(path: string): boolean { return TEST.test(path); }
+
 export interface CodeReceipt {
   backend: "macos-seatbelt-node24" | "linux-bubblewrap-node24"; exitCode: number | null; signal: string | null;
   timedOut: boolean; cancelled: boolean; outputLimited: boolean;

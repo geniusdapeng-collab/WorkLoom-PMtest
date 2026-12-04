@@ -496,6 +496,45 @@ run("PM dispatch admission and late settlement use distinct lease rules", () => 
     }, 30_000);
   }
 
+  it("retains a settled sibling while an unknown paid request freezes the wave and later resumes exactly once", async () => {
+    const { id, leaseOwner } = await claimed("planner");
+    await store.savePlan(scope, id, leaseOwner, ["first", "second"].map((taskId) => ({
+      id: taskId, presetKey: "doc-writer", goal: "隔离节点各自交付", dependsOn: [], acceptance: ["记录实际用量"], outputRefs: [`${taskId}.md`],
+    })), { modelId: "fixture-provider", promptTokens: 0, completionTokens: 0, source: "explicit-employee" });
+    expect(await store.claimTask(scope, id, "first", leaseOwner)).toBe(true);
+    expect(await store.claimTask(scope, id, "second", leaseOwner)).toBe(true);
+    const first: CompletionDispatchReceipt = { attemptId: randomUUID(), model: "fixture-provider", dispatchState: "possibly-sent",
+      usageComplete: false, requestSha256: "7".repeat(64) };
+    const second = { ...first, attemptId: randomUUID(), requestSha256: "8".repeat(64) };
+    await store.recordModelAttempt(scope, id, leaseOwner, "first", first);
+    await store.recordModelAttempt(scope, id, leaseOwner, "second", second);
+    const secondTerminal = { ...second, dispatchState: "sent-usage-known" as const, usageComplete: true };
+    await store.recordModelAttempt(scope, id, leaseOwner, "second", secondTerminal);
+    const secondUsage = { promptTokens: 13, completionTokens: 3 };
+    const secondFailure = { taskId: "second", status: "failed" as const, code: "INVALID_EMPLOYEE_RESULT", message: "fixture rejected",
+      impacts: [], metering: { modelId: "fixture-provider", usage: secondUsage, receipt: { usageComplete: true, requestReceipt: secondTerminal } } };
+    await store.failRun(scope, id, leaseOwner, "blocked", "MODEL_USAGE_RECONCILIATION_REQUIRED", "original request outcome unknown",
+      "first", [], undefined, undefined, [secondFailure]);
+    const blocked = await store.detail(scope, id);
+    expect(blocked.run.status).toBe("blocked");
+    expect(blocked.run.usage).toEqual(secondUsage);
+    expect(blocked.tasks[0]!.usage).toBeNull();
+    expect(blocked.tasks[1]!.usage).toEqual(secondUsage);
+    await expect(store.claimRun(scope, id, "duplicate-owner", true)).rejects.toMatchObject({ code: "MODEL_USAGE_RECONCILIATION_REQUIRED" });
+    const firstTerminal = { ...first, dispatchState: "sent-usage-known" as const, usageComplete: true };
+    await store.recordModelAttempt(scope, id, leaseOwner, "first", firstTerminal);
+    const originalUsage = { modelId: "fixture-provider", usage: { promptTokens: 5, completionTokens: 2 },
+      receipt: { usageComplete: true, requestReceipt: firstTerminal } };
+    await store.failRun(scope, id, leaseOwner, "failed", "LATE_FIXTURE", "late but original", "first", [], originalUsage);
+    expect(await store.failRun(scope, id, leaseOwner, "failed", "LATE_FIXTURE", "repeated terminal", "first", [], originalUsage)).toBe(false);
+    const settled = await store.detail(scope, id);
+    expect(settled.run.status).toBe("paused");
+    expect(settled.run.usage).toEqual({ promptTokens: 18, completionTokens: 5 });
+    expect(settled.artifacts).toEqual([]);
+    expect(await store.claimRun(scope, id, "explicit-owner", true)).not.toBeNull();
+    expect(await store.claimRun(scope, id, "duplicate-owner", true)).toBeNull();
+  });
+
   it("a recovered owner cannot charge an already completed sibling attempt again", async () => {
     const { id, leaseOwner, taskId } = await claimed("employee", true);
     const first: CompletionDispatchReceipt = { attemptId: randomUUID(), model: "fixture-provider", dispatchState: "possibly-sent",
