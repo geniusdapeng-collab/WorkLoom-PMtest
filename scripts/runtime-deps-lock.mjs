@@ -30,7 +30,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = resolve(HERE, "..");
 
 export const RUNTIME_DEPS_DIR = ".workloom-runtime-deps";
-export const RUNTIME_NPM_VERSION = "11.17.0";
+export const RUNTIME_NPM_VERSION = "11.21.3";
 export const RUNTIME_TARGETS = Object.freeze([
   Object.freeze({ platform: "darwin", arch: "arm64" }),
   Object.freeze({ platform: "darwin", arch: "x64" }),
@@ -395,7 +395,7 @@ export function bundledNpmCliCandidates(nodeExecutable = process.execPath, pathA
 function bundledNpmCli() {
   const cli = bundledNpmCliCandidates().find((candidate) => existsSync(candidate));
   if (!cli) {
-    throw new Error(`缺少 npm ${RUNTIME_NPM_VERSION}；正式装配必须使用 Node 24.19.0 自带 npm CLI`);
+    throw new Error(`缺少 npm ${RUNTIME_NPM_VERSION}；正式装配必须使用 Node 24.23.0 自带 npm CLI`);
   }
   return cli;
 }

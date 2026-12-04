@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: pgvector/pgvector:pg17
+        image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: workloom
@@ -53,7 +53,7 @@ jobs:
       - name: Node 24 + pnpm
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24.19.0
+          node-version: 24.23.0
       - run: corepack enable && corepack prepare pnpm@10.14.0 --activate
 
       - name: 基座代码增量秘密扫描

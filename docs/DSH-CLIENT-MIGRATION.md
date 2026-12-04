@@ -17,9 +17,9 @@
 
 ## 官方来源与版本
 
-- 官方 Desktop Host 源码调用公开的 `@deepseek-ai/dsh/profile-boot`。PMtest 使用同一入口、同一 `desktop` 运行上下文和同一 Web 组件初始化顺序，由 WorkLoom Electron 壳展示 WorkLoom 页面。 [固定版本的官方 Host 入口](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/apps/desktop-host/src/index.ts)
-- 实际运行包为官方 npm `@deepseek-ai/dsh@0.2.1-rc.2`，锁定依赖随安装包分发，载荷检查包含 MIT 许可证。 [运行版本](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.1-rc.2) · [上游 MIT 许可证](https://github.com/deepseek-ai/deepseek-harness/blob/687f282e8625c6b8d11ff58211a90524be2e4317/LICENSE)
-- 已核对的独立上游开发源码为 `dsh-v0.2.2-rc.5`，提交 `9c2670d3bce5275e0d1610272958121af87787bb`。该源码用于审阅。 [官方源码发行](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5)
+- 官方 Desktop Host 源码调用公开的 `@deepseek-ai/dsh/profile-boot`。PMtest 使用同一入口、同一 `desktop` 运行上下文和同一 Web 组件初始化顺序，由 WorkLoom Electron 壳展示 WorkLoom 页面。 [固定版本的官方 Host 入口](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/apps/desktop-host/src/index.ts)
+- 实际运行包为官方 npm `@deepseek-ai/dsh@0.2.2-rc.5`，锁定依赖随安装包分发，载荷检查包含 MIT 许可证。 [运行版本](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5) · [上游 MIT 许可证](https://github.com/deepseek-ai/deepseek-harness/blob/687f282e8625c6b8d11ff58211a90524be2e4317/LICENSE)
+- 上游将 Web profile 模板和原生工具执行器移到了独立包。本产品使用官方模板，并为 PM 员工单独保留原生执行器和三个受控文件工具。 [官方源码发行](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5)
 
 ## 隔离与异常行为
 

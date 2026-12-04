@@ -1,7 +1,7 @@
 /**
  * Exact usage for the pinned DSH durable event schema. Counters stay unavailable
  * when a boundary, attempt, route or authoritative sample is missing.
- * Schema and cache accounting: upstream dsh-v0.2.1-rc.2
+ * Schema and cache accounting: upstream dsh-v0.2.2-rc.5
  * packages/llm/token-meter/src/turn-usage.ts and core/session/src/types.ts.
  */
 const count = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
@@ -51,7 +51,11 @@ function streamUsage(stream) {
 }
 
 const routeOf = (value) => object(value) && typeof value.provider === "string" && value.provider.length > 0 && typeof value.model === "string" && value.model.length > 0 ? { provider: value.provider, model: value.model } : null;
-const ancillary = new Set(["system/message", "developer/message", "user/message", "tool/call", "tool/result", "session/end-seed"]);
+// These pinned-version events carry policy, inbox or display metadata without starting a model request.
+const ancillary = new Set([
+  "system/message", "developer/message", "user/message", "tool/call", "tool/result", "session/end-seed",
+  "permission/preset", "sandbox/mode", "approval/policy", "agent/inbox/spliced", "session/title",
+]);
 
 /** Fold every live session, including retried and child attempts; return no guessed total. */
 export function foldDshUsage(events) {

@@ -94,7 +94,7 @@ try {
 
 # ---------- 3.5 暂存运行时 PG 树（与编译底座同源，ABI 绝对一致） ----------
 # 背景：v2.0.13 实证不同 17.x 小版本会让 vector.dll 在运行时缺符号；同时 pgvector
-# 0.8.6 官方明确要求 Windows PostgreSQL 17.3+，所以编译与运行统一锁定 EDB 17.11。
+# 0.8.7 官方明确要求 Windows PostgreSQL 17.3+，所以编译与运行统一锁定 EDB 17.12。
 # 顺带收益：EDB 全量树含 psql/pg_isready 等完整工具链（zonky 仅三件套）。
 $RunPg = "vendor/pg-win"
 if (Test-Path $RunPg) { Remove-Item $RunPg -Recurse -Force }

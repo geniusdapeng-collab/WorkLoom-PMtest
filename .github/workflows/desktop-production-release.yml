@@ -102,7 +102,7 @@ jobs:
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 24.19.0, cache: pnpm }
+        with: { node-version: 24.23.0, cache: pnpm }
 
       - name: 安装依赖（无发行密钥）
         run: pnpm install --frozen-lockfile
@@ -301,7 +301,7 @@ jobs:
   windows:
     needs: preflight
     # windows-latest/Windows 2025 预装 PG17，来源不在发行锁内；脚本会 fail-closed。
-    # 固定到不预装 PG17 的镜像，随后只从 release-assets.json 锁定源安装 17.11.0。
+    # 固定到不预装 PG17 的镜像，随后只从 release-assets.json 锁定源安装 17.12.2。
     runs-on: windows-2022
     timeout-minutes: 90
     environment: desktop-production
@@ -318,7 +318,7 @@ jobs:
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 24.19.0, cache: pnpm }
+        with: { node-version: 24.23.0, cache: pnpm }
 
       - name: 编译 pgvector + 同源 PG 运行时（vendor/pg-win + vendor/pgvector-win）
         shell: pwsh

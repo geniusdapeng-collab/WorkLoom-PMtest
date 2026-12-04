@@ -19,29 +19,29 @@ const root = new URL("../", import.meta.url);
 test("release asset manifest pins every desktop runtime artifact", () => {
   const manifest = loadReleaseAssets();
   const required = [
-    "node-v24.19.0-darwin-arm64.tar.gz",
-    "node-v24.19.0-darwin-x64.tar.gz",
-    "node-v24.19.0-win-x64.zip",
-    "Postgres-2.9.6-17.dmg",
-    "nats-server-v2.11.4-darwin-amd64.tar.gz",
-    "nats-server-v2.11.4-darwin-arm64.tar.gz",
-    "nats-server-v2.11.4-linux-amd64.tar.gz",
-    "nats-server-v2.11.4-windows-amd64.zip",
-    "postgresql17.17.11.0.nupkg",
+    "node-v24.23.0-darwin-arm64.tar.gz",
+    "node-v24.23.0-darwin-x64.tar.gz",
+    "node-v24.23.0-win-x64.zip",
+    "Postgres-2.9.7-17.dmg",
+    "nats-server-v2.11.17-darwin-amd64.tar.gz",
+    "nats-server-v2.11.17-darwin-arm64.tar.gz",
+    "nats-server-v2.11.17-linux-amd64.tar.gz",
+    "nats-server-v2.11.17-windows-amd64.zip",
+    "postgresql17.17.12.2.nupkg",
   ];
   assert.deepEqual(Object.keys(manifest.assets).sort(), required.sort());
   for (const asset of required) assert.match(expectedAssetSha256(asset), /^[a-f0-9]{64}$/);
   assert.throws(() => expectedAssetSha256("unreviewed-runtime.zip"), /not pinned/);
   assert.deepEqual(manifest.sourcePins.pgvector, {
-    version: "v0.8.6",
+    version: "v0.8.7",
     repository: "https://github.com/pgvector/pgvector.git",
-    commit: "8ee86c96f0fd72390f890aa8a336fda6d3ab4c6c",
+    commit: "f37c13f68b57d2c3472b2214fbcff699d6d34876",
   });
   assert.deepEqual(manifest.sourcePins.windowsPostgresqlBuild, {
     chocolateyPackage: "postgresql17",
-    chocolateyVersion: "17.11.0",
+    chocolateyVersion: "17.12.2",
     chocolateySource: "https://community.chocolatey.org/api/v2",
-    pgConfigVersion: "PostgreSQL 17.11",
+    pgConfigVersion: "PostgreSQL 17.12",
     requireChecksums: true,
   });
 });
@@ -55,7 +55,7 @@ test("streaming SHA-256 verification accepts exact bytes and rejects mutations",
     const expected = createHash("sha256").update(bytes).digest("hex");
     assert.equal(await sha256File(file), expected);
 
-    const knownName = "node-v24.19.0-darwin-arm64.tar.gz";
+    const knownName = "node-v24.23.0-darwin-arm64.tar.gz";
     await assert.rejects(verifyAssetFile(file, knownName), /SHA-256 mismatch/);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -68,16 +68,16 @@ test("Windows PG provenance must match every locked build input", async () => {
     const file = join(dir, "WORKLOOM-PROVENANCE.txt");
     const valid = [
       "postgresql_chocolatey_package=postgresql17",
-      "postgresql_chocolatey_version=17.11.0",
+      "postgresql_chocolatey_version=17.12.2",
       "postgresql_chocolatey_source=https://community.chocolatey.org/api/v2",
-      "pg_config_version=PostgreSQL 17.11",
-      "pgvector_version=v0.8.6",
-      "pgvector_commit=8ee86c96f0fd72390f890aa8a336fda6d3ab4c6c",
+      "pg_config_version=PostgreSQL 17.12",
+      "pgvector_version=v0.8.7",
+      "pgvector_commit=f37c13f68b57d2c3472b2214fbcff699d6d34876",
       "",
     ].join("\n");
     await writeFile(file, valid);
-    assert.equal(verifyWindowsPgProvenance(file).pgvector_version, "v0.8.6");
-    await writeFile(file, valid.replace("17.11.0", "17.2.0"));
+    assert.equal(verifyWindowsPgProvenance(file).pgvector_version, "v0.8.7");
+    await writeFile(file, valid.replace("17.12.2", "17.2.0"));
     assert.throws(() => verifyWindowsPgProvenance(file), /provenance mismatch/);
   } finally {
     await rm(dir, { recursive: true, force: true });

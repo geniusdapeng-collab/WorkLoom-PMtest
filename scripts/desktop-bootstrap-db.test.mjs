@@ -175,7 +175,7 @@ describe("桌面数据库安全引导", () => {
     );
     assert.throws(
       () => readDesktopDatabaseConfig({ ...complete, WORKLOOM_PG_BOOTSTRAP_MODE: "unsafe" }),
-      /inspect、prepare 或 verify/u,
+      /inspect、prepare、verify 或 upgrade-vector/u,
     );
   });
 
@@ -230,6 +230,22 @@ describe("桌面数据库安全引导", () => {
       assert.match(writes.join("\n"), /ALTER ROLE workloom_app LOGIN PASSWORD/u);
       assert.match(writes.join("\n"), /ALTER ROLE workloom_gateway LOGIN PASSWORD/u);
       assert.equal(fake.credentials.get("postgres"), "test-only-owner-new");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("升级向量扩展前校验已加固的产品数据库，且不轮换角色", async () => {
+    const root = mkdtempSync(join(tmpdir(), "workloom-helper-vector-"));
+    const pgData = join(root, "pgdata");
+    mkdirSync(pgData);
+    const fake = fakeClientFactory({ dataDirectory: pgData });
+    try {
+      await bootstrapDatabase({ Client: fake.Client, env: fixtureEnvironment(pgData, "upgrade-vector") });
+      assert.equal(fake.clients.length, 2);
+      for (const client of fake.clients) assert.match(client.queries[0].sql, /pg_control_system/u);
+      assert.equal(fake.clients[1].config.database, "workloom");
+      assert.deepEqual(writeQueries(fake.clients), ["ALTER EXTENSION vector UPDATE TO '0.8.7'"]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

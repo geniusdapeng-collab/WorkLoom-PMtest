@@ -6,7 +6,7 @@
     "repository": "geniusdapeng-collab/WorkLoom-PMtest",
     "includePlatformOps": false
   },
-  "npmVersion": "11.17.0",
+  "npmVersion": "11.21.3",
   "targets": [
     {
       "platform": "darwin",
@@ -24,43 +24,43 @@
   "inputs": [
     {
       "path": "apps/server/package.json",
-      "sha256": "f2dd4259119fa485d607cff44dc1c5fcbe2d6024c6a6b36d4179061d0439df6f"
+      "sha256": "08a9cd3399880e32f314a62dab436c6214a8ec5bb2d76e4be83dfd6049580c90"
     },
     {
       "path": "apps/web/package.json",
-      "sha256": "93498b0419d9a255b0f11f96b0e630d946a4b6caa2372683f711b70a30cebfd8"
+      "sha256": "45c1cb0997285467cbda068d83af0af76152831c524b08c7922d41e24e120c71"
     },
     {
       "path": "package.json",
-      "sha256": "8d2307fd5dd13f34b15f9889187fabf56be435d3e4e42ce290ae1146993e7af8"
+      "sha256": "b2569c00026efda5a6160992dd6a20fe3adda9446d25db135a22cea8213ad151"
     },
     {
       "path": "packages/base/package.json",
-      "sha256": "2769073e3b0895ab609a3ec7f5ad1a2b84dbab03e7d9dd2bb300363c000ee5b9"
+      "sha256": "098732d9e1295f2c51644b920a87f28494d9008ddf6427ae4cb00856e963451b"
     },
     {
       "path": "packages/db/package.json",
-      "sha256": "fea6bfee0ea381b1341fdfff6b31cb4b4a3f2b48329db2af610dfaa185e7d9c2"
+      "sha256": "b73284bbe2576536f1d16cbe75fa4a4ced28ba4169a0f181d5394abbf973b938"
     },
     {
       "path": "packages/industry-contract/package.json",
-      "sha256": "02b574622c2cd26aa5f1fff3a94c4d45fe4900240943ec38f0c94de6a9c699d5"
+      "sha256": "c07c4a8c699ef9ee7e313a7bee4a07e56f78ef53edea36a4ac3aa66b2d9fb6c0"
     },
     {
       "path": "packages/runtime/package.json",
-      "sha256": "9baceab0f88d9fd75de5690e2474dcbe1c9a6b56af74e80794a8ac2daebd349a"
+      "sha256": "270e44f660512340145a787fc55ada5a21a8a0d966063386dd9c6ad2f0bedf13"
     },
     {
       "path": "packages/shared/package.json",
-      "sha256": "c9f5275a1929d3c576e5f484c15303c90824ad0e42ea3bfdb3432053c9ba668b"
+      "sha256": "48e2eb293841f9d16b3ea5aed8e7955a24312753b9efbdb1c1c3e5ba9ae2eeb3"
     },
     {
       "path": "packages/ui/package.json",
-      "sha256": "d713f036e2b499c85c977ddbea1e1dfd282136350928f3e4378e4cee7b5b18e3"
+      "sha256": "13b702ee0217c88015c6f3a3a16fdc9e111293a96e254af577ea5231efc01c9c"
     },
     {
       "path": "pnpm-lock.yaml",
-      "sha256": "c2cdc267f00c14eb4f8fe2365f3ad2982035b56aab28c4f6658a9b7db7d75e00"
+      "sha256": "f48e5dca3d88e5a88bebcf16f372f4ce421ab12cad2f7b78f4d73d34584b0481"
     },
     {
       "path": "product.manifest.json",
@@ -80,9 +80,9 @@
     },
     {
       "path": "scripts/runtime-deps-lock.mjs",
-      "sha256": "3695b53718e65d3a9646cfd9434af94be99c81ffa61b93e890372a6e43637934"
+      "sha256": "5d470928dd4ce38ea158afa8e82f2bbedcd6d31879b5a6557b7aadb6c0aed6aa"
     }
   ],
-  "manifestSha256": "566051ff92b6b40972a6de082c830b801355f73ed965a11de68ba99fe194224b",
-  "packageLockSha256": "e17241b4639a4c853839d361f23598f334b247d3d31ced869c945e806edf910b"
+  "manifestSha256": "f287696706ddc36a96aa780d699d86e959bc4b5259930f50cc35e5d3fd814c24",
+  "packageLockSha256": "dfc6183d0cf528aa9d54c31d29fc48755b4845474c590a878c00c132b2ae3f99"
 }

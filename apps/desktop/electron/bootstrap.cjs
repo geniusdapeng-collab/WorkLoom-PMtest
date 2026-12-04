@@ -1218,6 +1218,8 @@ async function bootstrap(opts) {
     throwIfAborted();
     checkpoint("database", "正在执行数据库迁移", { targetVersion: payloadVer, percent: 70, etaSeconds: 38 });
     status("→ 正在升级数据结构…", { phase: "database-migrate", percent: 70, etaSeconds: 38 });
+    const vectorUpgrade = runDatabaseHelper("upgrade-vector");
+    if (vectorUpgrade.code !== 0) throw new Error(`本机向量扩展升级失败：${vectorUpgrade.err.slice(-300)}`);
     const mig = run(NODE_BIN, [TSX_CLI, "--env-file=.env", "scripts/migrate.ts"], {
       cwd: RUNTIME, env: serverEnv,
     });

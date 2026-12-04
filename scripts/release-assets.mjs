@@ -24,7 +24,7 @@ export function loadReleaseAssets() {
   }
   const pgvector = manifest.sourcePins?.pgvector;
   if (
-    pgvector?.version !== "v0.8.6" ||
+    pgvector?.version !== "v0.8.7" ||
     pgvector?.repository !== "https://github.com/pgvector/pgvector.git" ||
     !/^[a-f0-9]{40}$/.test(pgvector?.commit ?? "")
   ) {
@@ -33,9 +33,9 @@ export function loadReleaseAssets() {
   const windowsPg = manifest.sourcePins?.windowsPostgresqlBuild;
   if (
     windowsPg?.chocolateyPackage !== "postgresql17" ||
-    windowsPg?.chocolateyVersion !== "17.11.0" ||
+    windowsPg?.chocolateyVersion !== "17.12.2" ||
     windowsPg?.chocolateySource !== "https://community.chocolatey.org/api/v2" ||
-    windowsPg?.pgConfigVersion !== "PostgreSQL 17.11" ||
+    windowsPg?.pgConfigVersion !== "PostgreSQL 17.12" ||
     windowsPg?.requireChecksums !== true
   ) {
     throw new Error("Windows PostgreSQL build pin is invalid");

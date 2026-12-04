@@ -78,8 +78,11 @@ async function runDesktopHost() {
   // then passes the reserved Desktop context to the official profile runner.
   const installAnchor = path.join(path.dirname(cli), "..", "package.json");
   const resolve = createRequire(installAnchor);
-  const { PROFILE_TEMPLATES, initProfile, loadProfileDirectory } = await import(
+  const { initProfile, loadProfileDirectory } = await import(
     pathToFileURL(resolve.resolve("@deepseek-ai/dsh-app-boot")).href
+  );
+  const { PROFILE_TEMPLATES } = await import(
+    pathToFileURL(resolve.resolve("@deepseek-ai/dsh-official-bundles")).href
   );
   const { createLaunchEnvironmentSnapshot } = await import(
     pathToFileURL(resolve.resolve("@deepseek-ai/dsh-launch-environment")).href

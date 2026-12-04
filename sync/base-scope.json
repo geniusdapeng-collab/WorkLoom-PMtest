@@ -64,8 +64,8 @@
     "finalizer": "scripts/desktop-release-finalizer.mjs",
     "publisherTemplate": "sync/downstream-desktop-publisher-job.yml",
     "buildRuntime": {
-      "nodeVersion": "24.19.0",
-      "npmVersion": "11.17.0",
+      "nodeVersion": "24.23.0",
+      "npmVersion": "11.21.3",
       "nodeSource": "scripts/release-assets.json",
       "npmSource": ".workloom-runtime-deps/metadata.json",
       "setupNodePolicy": "exact-version-only"
@@ -264,7 +264,7 @@
   ],
   "acceptedBaseSecretScanFindings": {
     ".github/workflows/ui-release.yml": {
-      "sha256": "2c10bcbd92d7b1b880f8859bb55d4b7c2d1d9aef28ecb484aeec81c891871f89",
+      "sha256": "99edcb5e4b2aed76e324bf084e0f16e92046f607f7e88fabfa4bc25193f33f1f",
       "findings": [
         {
           "rule": "credential-in-url",
@@ -396,32 +396,36 @@
       "reason": "发布门禁的 app / owner 连接串均为仓库 docker-compose 中公开的本机测试库默认值；生产连接仍只能来自环境变量。"
     },
     "vendor/dsh/package.json": {
-      "sha256": "bea4288aa88eb54efe829686553100a75fdf09d11c5e3bf6b329badb9a0368dd",
+      "sha256": "2a694f0180a778c1c083fdc0369500d3638fa72457aee882e0aeedf14581f2ff",
       "findings": [
         {
           "rule": "literal-sensitive-assignment",
-        "line": 135
+          "line": 144
         }
       ],
-      "reason": "上游 dsh 0.2.1-rc.2 的 devDependencies 含包名 @deepseek-ai/dsh-llm-deepseek-api-key，被启发式规则按「api-key + 字符串字面量」误判；该字面量是 npm 版本号 0.2.1-rc.2，不是凭据。vendor/dsh 为上游 tarball 逐字节基线（sha512 已与 registry 核对），按 D12 纪律不得改写，故登记内容绑定放行。"
+      "reason": "启发式规则命中上游 DeepSeek Harness 扩展的 npm 包名与版本。逐行核对值均为公开版本，保留上游文件或 npm 锁原字节，并绑定整份文件的 SHA-256。"
     },
     ".workloom-runtime-deps/package-lock.json": {
-      "sha256": "e17241b4639a4c853839d361f23598f334b247d3d31ced869c945e806edf910b",
+      "sha256": "dfc6183d0cf528aa9d54c31d29fc48755b4845474c590a878c00c132b2ae3f99",
       "findings": [
         {
           "rule": "literal-sensitive-assignment",
-        "line": 1230
+          "line": 1289
         },
         {
           "rule": "literal-sensitive-assignment",
-        "line": 3859
+          "line": 4483
         },
         {
           "rule": "literal-sensitive-assignment",
-        "line": 3883
+          "line": 4510
+        },
+        {
+          "rule": "literal-sensitive-assignment",
+          "line": 6462
         }
       ],
-      "reason": "生成的 npm 运行时锁在 dependencies/peerDependencies 中含上游包名 @deepseek-ai/dsh-llm-deepseek-api-key；三处值均为已锁定 npm 版本 0.2.1-rc.2，被 api-key 字段启发式误报，不是运行凭据。保留原始锁字节与全部高置信规则，仅对本文件 SHA 和三处规则/行号登记审阅。"
+      "reason": "启发式规则命中上游 DeepSeek Harness 扩展的 npm 包名与版本。逐行核对值均为公开版本，保留上游文件或 npm 锁原字节，并绑定整份文件的 SHA-256。"
     },
     "outputs/mine-clear/T-2026-1023-0001/assertions/run-group.mjs": {
       "sha256": "a63cf1db48ac91c0794594a50a2e3f3df3043535a24dc519e4a44c0b00269c9c",
@@ -442,6 +446,26 @@
         }
       ],
       "reason": "原字节保留的 686 提交历史验收报告第22行仅记录无密码、无密钥的 127.0.0.1:55437 隔离测试 PostgreSQL DATABASE_URL，数据库身份为合成 pm_sandbox；不是外部或生产凭据。仅登记本完整文件 SHA 的该规则/行号误报，不更改旧报告、扫描规则或其它路径。"
+    },
+    "vendor/dsh/docs/user/guide/network-proxy.md": {
+      "sha256": "48374a851bfc078e9c0851f4f23ae38101f83199f658e150324156e5579da8f8",
+      "findings": [
+        {
+          "rule": "credential-in-url",
+          "line": 16
+        }
+      ],
+      "reason": "官方 Harness 网络代理文档使用保留域名 proxy.example 和演示占位符。已比对同一 npm 发行包的原始字节，仅登记对应文件 SHA-256 与示例行。"
+    },
+    "vendor/dsh/docs/user/guide/network-proxy.zh.md": {
+      "sha256": "685f607c9aa8971e375cbf2f97e864485efd4a0e30ed5aa6748ffde16580dc49",
+      "findings": [
+        {
+          "rule": "credential-in-url",
+          "line": 16
+        }
+      ],
+      "reason": "官方 Harness 网络代理文档使用保留域名 proxy.example 和演示占位符。已比对同一 npm 发行包的原始字节，仅登记对应文件 SHA-256 与示例行。"
     }
   },
   "adoptMigrations": {

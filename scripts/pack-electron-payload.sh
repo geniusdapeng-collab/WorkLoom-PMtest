@@ -38,9 +38,9 @@ case "$PLATFORM-$ARCH" in
   *) echo "❌ 不支持的平台组合 $PLATFORM-$ARCH"; exit 1 ;;
 esac
 
-NODE_VER="24.19.0"
-PGAPP_VER="2.9.6-17"
-NATS_VER="v2.11.4"
+NODE_VER="24.23.0"
+PGAPP_VER="2.9.7-17"
+NATS_VER="v2.11.17"
 PREBUILT_RUNTIME_DIR="${WORKLOOM_PREBUILT_RUNTIME_DIR:-}"
 OUT="dist-payload"
 STAGE="$(mktemp -d /tmp/workloom-epayload.XXXXXX)"
@@ -174,9 +174,9 @@ else
   echo "→ PostgreSQL + pgvector…"
   mkdir -p "$OUT/pg"
   if [ "$PLATFORM" = "mac" ]; then
-    # Postgres.app 2.9.6-17 为 universal 二进制（arm64+x86_64 通吃）
+    # Postgres.app 2.9.7-17 为 universal 二进制（arm64+x86_64 通吃）
     PGAPP_DIST="Postgres-${PGAPP_VER}.dmg"
-    workloom_fetch_verified "$STAGE/pg.dmg" "$PGAPP_DIST" "https://github.com/PostgresApp/PostgresApp/releases/download/v2.9.6/${PGAPP_DIST}"
+    workloom_fetch_verified "$STAGE/pg.dmg" "$PGAPP_DIST" "https://github.com/PostgresApp/PostgresApp/releases/download/v2.9.7/${PGAPP_DIST}"
     hdiutil attach -nobrowse -mountpoint "$STAGE/mnt" "$STAGE/pg.dmg" >/dev/null
     copy "$STAGE/mnt/Postgres.app/Contents/Versions/17/bin" "$OUT/pg/bin"
     copy "$STAGE/mnt/Postgres.app/Contents/Versions/17/lib" "$OUT/pg/lib"
