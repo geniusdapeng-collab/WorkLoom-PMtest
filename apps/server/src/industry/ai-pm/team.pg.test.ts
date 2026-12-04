@@ -391,6 +391,121 @@ run("MC-PM-002 isolated PostgreSQL + real artifact state machine (model fixtures
     expect(receipts.rows).toHaveLength(2); expect(receipts.rows.every((row) => row.synced)).toBe(true);
   });
 
+  const splitCodePlan: PmTaskPlan[] = [
+    plan[0]!,
+    { id: "implementation", presetKey: "dev-orchestrator", goal: "实现 display name 的 trim 和 NFC",
+      dependsOn: ["requirements"], acceptance: ["实现已冻结接口"], outputRefs: ["normalize.mjs"] },
+    { id: "tests", presetKey: "dev-orchestrator", goal: "基于同一需求独立编写验收用例",
+      dependsOn: ["requirements"], acceptance: ["覆盖 Unicode 与空字符串"], outputRefs: ["normalize.test.mjs"] },
+    { ...plan[1]!, dependsOn: ["implementation", "tests"] },
+  ];
+  const goodImplementation = "export function normalize(name) { return name.trim().normalize('NFC'); }";
+  const independentTest = [
+    "import assert from 'node:assert/strict'; import { test } from 'node:test';",
+    "import { normalize } from './normalize.mjs';",
+    "test('normalization contract', () => { assert.equal(normalize(' e\\u0301 '), 'é'); assert.equal(normalize('   '), ''); });",
+  ].join("\n");
+
+  for (const concurrency of [1, 2] as const) {
+    it(`runs the same isolated code/test graph with concurrency ${concurrency} and verifies before join`, async () => {
+      let announceBothStarted!: () => void;
+      let releaseWorkers!: () => void;
+      const bothStarted = new Promise<void>((resolve) => { announceBothStarted = resolve; });
+      const workersReleased = new Promise<void>((resolve) => { releaseWorkers = resolve; });
+      const workspaces = new Set<string>();
+      const active = new Set<string>();
+      let maxActive = 0;
+      const current = service({ taskConcurrency: concurrency, providerFactory: () => provider(splitCodePlan),
+        employeeExecutor: async (input) => {
+          const { id } = input.task;
+          const result = fixtureResult(input);
+          if (id === "prd") {
+            expect(input.dependencyArtifacts.map((artifact) => artifact.path).sort()).toEqual(["normalize.mjs", "normalize.test.mjs", "requirements.md"]);
+          }
+          if (id !== "implementation" && id !== "tests") return result;
+          expect(input.dependencyArtifacts.map((artifact) => artifact.path)).toEqual(["requirements.md"]);
+          workspaces.add(input.outputDir);
+          active.add(id);
+          maxActive = Math.max(maxActive, active.size);
+          if (active.size === 2) announceBothStarted();
+          if (concurrency === 2) await workersReleased;
+          active.delete(id);
+          result.files[0]!.content = id === "implementation" ? goodImplementation : independentTest;
+          return result;
+        } });
+      const detail = await create(current);
+      await current.start(scopeA, detail.run.id);
+      if (concurrency === 2) {
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([bothStarted, new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new Error("both code workers must start before either can complete")), 3000);
+          })]);
+          const inFlight = await current.detail(scopeA, detail.run.id);
+          expect(inFlight.tasks.map(({status}) => status)).toEqual(["completed", "running", "running", "pending"]);
+          expect(inFlight.artifacts.map(({path}) => path)).toEqual(["requirements.md"]);
+        } finally {
+          clearTimeout(timeout);
+          releaseWorkers();
+        }
+      }
+      const completed = await current.waitForRun(scopeA, detail.run.id);
+      expect(workspaces.size).toBe(2);
+      expect(maxActive).toBe(concurrency);
+      expect(completed.run.status).toBe("completed");
+      expect(completed.tasks.slice(1, 3).every((task) => task.adapterReceipt?.validationFeedback)).toBe(true);
+      expect(completed.run.usage).toEqual({ promptTokens: 147, completionTokens: 79 });
+    });
+  }
+
+  it("fails both code siblings atomically when the independent test finds incorrect behavior and resumes from frozen inputs", async () => {
+    let valid = false;
+    const seen: string[] = [];
+    const current = service({ taskConcurrency: 2, providerFactory: () => provider(splitCodePlan),
+      employeeExecutor: async (input) => {
+        seen.push(input.task.id);
+        const result = fixtureResult(input);
+        if (input.task.id === "implementation") result.files[0]!.content = valid ? goodImplementation : "export const normalize = (name) => name;";
+        if (input.task.id === "tests") result.files[0]!.content = independentTest;
+        return result;
+      } });
+    const detail = await create(current);
+    await current.start(scopeA, detail.run.id);
+    const failed = await current.waitForRun(scopeA, detail.run.id);
+    expect(failed.run.errorCode).toBe("TASK_CODE_CHECK_FAILED");
+    expect(failed.tasks.map(({status}) => status)).toEqual(["completed", "failed", "failed", "blocked"]);
+    expect(failed.artifacts.map(({path}) => path)).toEqual(["requirements.md"]);
+    expect(failed.run.usage).toEqual({ promptTokens: 116, completionTokens: 62 });
+    valid = true;
+    await current.start(scopeA, detail.run.id, true);
+    const completed = await current.waitForRun(scopeA, detail.run.id);
+    expect(completed.run.status).toBe("completed");
+    expect(completed.tasks.map(({attempt}) => attempt)).toEqual([1, 2, 2, 1]);
+    expect(seen.filter((id) => id === "prd")).toHaveLength(1);
+  });
+
+  it("retains both failed sibling usage receipts and keeps the join blocked", async () => {
+    const tasks = [
+      plan[0]!,
+      { ...plan[0]!, id: "research", outputRefs: ["research.md"] },
+      { ...plan[1]!, dependsOn: ["requirements", "research"] },
+    ];
+    const current = service({ taskConcurrency: 2, providerFactory: () => provider(tasks),
+      employeeExecutor: async (input) => {
+        expect(input.task.id).not.toBe("prd");
+        const error = new PmError("INVALID_EMPLOYEE_RESULT", "fixture artifact rejected", 502);
+        throw Object.assign(error, { modelId: "fixture-deepseek", usage: { promptTokens: input.task.id === "research" ? 12 : 8, completionTokens: 3 } });
+      } });
+    const detail = await create(current);
+    await current.start(scopeA, detail.run.id);
+    const failed = await current.waitForRun(scopeA, detail.run.id);
+    expect(failed.run.status).toBe("failed");
+    expect(failed.tasks.map(({status}) => status)).toEqual(["failed", "failed", "blocked"]);
+    expect(failed.run.usage).toEqual({ promptTokens: 43, completionTokens: 17 });
+    expect(failed.tasks.map(({usage}) => usage)).toEqual([{ promptTokens: 8, completionTokens: 3 }, { promptTokens: 12, completionTokens: 3 }, null]);
+    expect(failed.artifacts).toEqual([]);
+  });
+
   it("repairs a misassigned code owner before dispatch and keeps the correction in the planning receipt", async () => {
     const employeeCalls: string[] = [];
     const badPlan = [{
